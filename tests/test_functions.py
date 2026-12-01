@@ -21,10 +21,7 @@ from health import (
     calculate_screening_disutility
 )
 
-from cost_effectiveness import (
-    calculate_icer,
-    calculate_nmb
-)
+from cost_effectiveness import calculate_icer
 
 from simulation import adjust_incidence
 
@@ -242,12 +239,6 @@ def test_dominant_strategy():
 
     assert result["incremental_cost"] < 0
     assert result["incremental_qaly"] > 0
-
-
-def test_calculate_nmb():
-    assert calculate_nmb(
-        10_000, 0.2, 100_000
-    ) == pytest.approx(10_000)
 
 
 # Baseline cancer risk

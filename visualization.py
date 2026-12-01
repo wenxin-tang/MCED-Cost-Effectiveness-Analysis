@@ -946,73 +946,39 @@ def plot_risk_analysis(results: list[dict]) -> None:
         plt.savefig(output_dir / filename, dpi=300)
         plt.close()
 
-    # Figure 22: ICER by baseline cancer risk
+     # Figure 22: ICER by baseline cancer risk
     plt.figure(figsize=(9, 6))
 
-    standard = [
-        row for row in results
-        if row["incremental_cost"] >= 0
-        and row["incremental_qaly"] > 0
-    ]
-
-    dominant = [
-        row for row in results
-        if row["incremental_cost"] < 0
-        and row["incremental_qaly"] > 0
-    ]
+    icers = [row["icer"] for row in results]
 
     plt.plot(
-        [row["risk_multiplier"] for row in standard],
-        [row["icer"] for row in standard],
+        risks,
+        icers,
         marker="o",
         color=uc_color,
         linewidth=2,
         label="ICER"
     )
 
-    plt.scatter(
-        [row["risk_multiplier"] for row in dominant],
-        [0 for row in dominant],
-        color=mced_color,
-        marker="v",
-        s=90,
-        label="Dominant",
-        zorder=5
-    )
-
-    for wtp in [50_000, 100_000, 150_000]:
-
-        plt.axhline(
-            wtp,
-            color="gray",
-            linestyle="--",
-            alpha=0.6
-        )
-
-        plt.text(
-            max(risks),
-            wtp + 2500,
-            f"${wtp:,.0f}/QALY",
-            ha="right",
-            fontsize=9,
-            color="gray"
-        )
-
+    # Base-case reference line
     plt.axvline(
         1.0,
         color="gray",
-        linestyle=":",
-        label="Base case"
+        linestyle=":"
     )
 
-    plt.axhline(0, color="gray", linewidth=1)
+    # Cost-saving boundary
+    plt.axhline(
+        0,
+        color="gray",
+        linewidth=1
+    )
 
     plt.xlabel("Baseline cancer risk multiplier")
     plt.ylabel("ICER ($/QALY)")
     plt.title("ICER by Baseline Cancer Risk")
 
     plt.xticks(risks)
-    plt.legend()
     plt.grid(alpha=0.2)
     plt.tight_layout()
 
@@ -1089,17 +1055,6 @@ def plot_risk_analysis(results: list[dict]) -> None:
     plt.ylim(
         min(incremental_costs) * 1.3,
         max(incremental_costs) * 1.3
-    )
-    plt.scatter(
-        [], [],
-        color=uc_color,
-        label="More costly, more effective"
-    )
-
-    plt.scatter(
-        [], [],
-        color=mced_color,
-        label="Dominant"
     )
 
     plt.legend()

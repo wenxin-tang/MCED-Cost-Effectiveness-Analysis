@@ -16,12 +16,3 @@ def calculate_icer(
             "incremental_qaly": incremental_qaly,
             "icer": icer}
     
-def calculate_nmb(
-    incremental_cost: float,
-    incremental_qaly: float,
-    wtp: float = 100_000
-) -> float:
-    """
-    Calculate incremental net monetary benefit.
-    """
-    return wtp * incremental_qaly - incremental_cost

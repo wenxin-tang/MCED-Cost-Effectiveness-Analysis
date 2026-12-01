@@ -1800,148 +1800,114 @@ The simulation with a risk multiplier of 1.0 is used to verify that reorganizing
 
 The reported outcomes are identical at the displayed precision, confirming consistency between the original base-case calculation and the reorganized simulation framework.
 
+
 ### 7.4 Critical Risk Threshold Estimation
 
-#### Incremental Net Monetary Benefit
+#### ICER-based Threshold Estimation
 
-Although ICER is the primary cost-effectiveness outcome, incremental net monetary benefit (INMB) provides a convenient approach for identifying critical risk thresholds.
+The eight predefined risk scenarios provide discrete estimates of MCED cost-effectiveness. To identify more precise risk thresholds, the bisection method is applied directly to the incremental cost-effectiveness ratio (ICER).
 
-For a given risk multiplier $R$ and willingness-to-pay threshold $\lambda$, INMB is defined as:
+For a given risk multiplier $R$, the ICER is calculated as:
 
-$$INMB(R,\lambda)=\lambda\Delta Q(R)-\Delta C(R)$$
+$$ICER(R)=\frac{\Delta C(R)}{\Delta Q(R)}$$
 
 where:
 
-- $\Delta Q(R)$ is the incremental discounted QALY associated with MCED screening.
-- $\Delta C(R)$ is the incremental discounted healthcare cost.
-- $\lambda$ is the willingness-to-pay threshold per additional QALY.
+- $\Delta C(R)$ is the incremental discounted healthcare cost per person.
+- $\Delta Q(R)$ is the incremental discounted QALY per person.
+- $R$ is the baseline cancer risk multiplier.
 
-The cost-effectiveness decision is determined by:
+For a willingness-to-pay threshold $\lambda$, the objective function is defined as:
 
-$$
+$$f(R)=ICER(R)-\lambda$$
+
+When incremental QALYs are positive, the cost-effectiveness decision can be expressed as:
+
+```math
 \begin{cases}
-INMB>0, & \text{Cost-effective}\\
-INMB=0, & \text{Indifferent}\\
-INMB<0, & \text{Not cost-effective}
+f(R)>0, & \text{Not cost-effective}\\
+f(R)=0, & \text{Cost-effectiveness boundary}\\
+f(R)\lt 0, & \text{Cost-effective}
 \end{cases}
-$$
-
-Unlike ICER, INMB remains directly interpretable when incremental costs or incremental QALYs are negative.
+```
 
 The critical risk multiplier $R^*$ satisfies:
 
-$$
-INMB(R^*,\lambda)=0
-$$
+$$ICER(R^*)=\lambda$$
 
-At this point, the monetary value assigned to the incremental health benefit equals the additional healthcare expenditure.
+All evaluated risk scenarios produce positive incremental QALYs. The implementation also checks that incremental QALYs remain positive during threshold estimation.
 
 #### Bisection Method
 
-The critical risk multiplier is estimated using the bisection method.
+The initial search interval $[R_l,R_u]$ is selected from adjacent risk scenarios that bracket the target willingness-to-pay threshold:
 
-The initial search interval $[R_l,R_u]$ is selected using the results of the eight risk scenarios, such that:
+$$f(R_l)\geq 0$$
 
-$$
-INMB(R_l,\lambda)\leq 0
-$$
-
-and
-
-$$
-INMB(R_u,\lambda)\geq 0
-$$
+$$f(R_u)\leq 0$$
 
 The midpoint of the interval is calculated as:
 
-$$
-R_m=\frac{R_l+R_u}{2}
-$$
+$$R_m=\frac{R_l+R_u}{2}$$
 
-The complete simulation is executed at $R_m$, and the corresponding INMB is evaluated.
+The complete simulation is executed at $R_m$ to calculate the corresponding ICER.
 
-If the midpoint INMB is non-negative, the upper boundary is replaced by the midpoint. Otherwise, the lower boundary is replaced by the midpoint.
+- If $ICER(R_m)>\lambda$, the lower boundary is replaced by $R_m$.
+- Otherwise, the upper boundary is replaced by $R_m$.
 
 The process continues until:
 
-$$
-R_u-R_l\leq\epsilon
-$$
+$$R_u-R_l\leq\epsilon$$
 
-where the risk interval tolerance is:
+where:
 
-$$
-\epsilon=0.001
-$$
+$$\epsilon=0.001$$
 
-The estimated critical risk multiplier is the midpoint of the final search interval.
+The midpoint of the final search interval is returned as the estimated critical risk multiplier.
 
-The algorithm is implemented in `find_risk_threshold()`.
+The algorithm is implemented in `find_risk_threshold()` in `risk_analysis.py`.
 
-The method assumes a continuous INMB function within the search interval and estimates a bracketed threshold crossing. The observed scenario results support an increasing INMB trend, although global monotonicity is not formally established.
+This method assumes that the ICER function is continuous within the search interval and that incremental QALYs remain positive. The observed scenario results show a decreasing ICER trend, although global monotonicity is not formally established.
 
 #### Computational Complexity
 
-At each iteration, the bisection method reduces the search interval by half.
+Each bisection iteration reduces the search interval by half.
 
-After $k$ iterations, the interval width is:
+After $k$ iterations, the interval width becomes:
 
-$$
-\frac{R_u-R_l}{2^k}
-$$
+$$\frac{R_u-R_l}{2^k}$$
 
-Therefore, the number of required iterations is approximately:
+The number of required iterations is:
 
-$$
-k=
-\left\lceil
-\log_2
-\left(
-\frac{R_u-R_l}{\epsilon}
-\right)
-\right\rceil
-$$
+$$k=\left\lceil\log_2\left(\frac{R_u-R_l}{\epsilon}\right)\right\rceil$$
 
-The iteration complexity is:
+Therefore, the iteration complexity is:
 
-$$
-O\left(
-\log_2\frac{R_u-R_l}{\epsilon}
-\right)
-$$
+$$O\left(\log_2\frac{R_u-R_l}{\epsilon}\right)$$
 
-Because each iteration requires a complete model evaluation, the overall computational complexity of threshold estimation is:
+Since each iteration requires a complete simulation, the overall computational complexity is:
 
-$$
-O\left(
-T_{sim}
-\log_2\frac{R_u-R_l}{\epsilon}
-\right)
-$$
+$$O\left(T_{sim}\log_2\frac{R_u-R_l}{\epsilon}\right)$$
 
 where $T_{sim}$ represents the computational cost of one complete simulation.
 
-For the initial search intervals used in this analysis, the interval widths range from 0.25 to 0.50. With a tolerance of 0.001, approximately eight to nine bisection iterations are required per threshold, excluding the initial endpoint evaluations and final result verification.
+The initial search intervals have widths of 0.25 or 0.50. With a tolerance of 0.001, eight or nine iterations are required per threshold, excluding endpoint evaluations and the final simulation.
 
 #### Cost-saving Threshold
 
-The cost-saving threshold is estimated using the same algorithm with a willingness-to-pay value of zero.
+The cost-saving boundary is estimated using the same bisection algorithm with a willingness-to-pay threshold of zero.
 
-When $\lambda=0$:
+$$ICER(R^*)=\frac{\Delta C(R^*)}{\Delta Q(R^*)}=0$$
 
-$$
-INMB(R,0)=-\Delta C(R)
-$$
+Since incremental QALYs are positive, this is equivalent to:
 
-Therefore, the threshold satisfies:
+$$\Delta C(R^*)=0$$
 
-$$
-\Delta C(R^*)=0
-$$
+At this threshold, MCED screening approaches cost neutrality while maintaining positive incremental health benefits.
 
-If incremental QALYs remain positive above this threshold while incremental costs become negative, MCED screening becomes a dominant strategy relative to usual care.
+When incremental healthcare costs become negative and incremental QALYs remain positive, MCED screening becomes a dominant strategy relative to usual care.
 
 The threshold results are exported to `results/risk_thresholds.csv`.
+
 
 ### 7.5 Simulation Results and Discussion
 
@@ -2098,7 +2064,7 @@ The relationship between baseline risk and incremental QALYs is nonlinear, refle
 
 ![ICER by baseline cancer risk](figures/risk_icer.png)
 
-*Figure 22. Incremental cost-effectiveness ratios across baseline cancer risk scenarios. Dominant scenarios are indicated by separate markers on the zero line for visualization purposes; these markers do not represent numerical ICER values of zero.*
+*Figure 22. Incremental cost-effectiveness ratios across eight baseline cancer risk scenarios. Horizontal dashed lines represent willingness-to-pay thresholds of $50,000, $100,000, and $150,000 per QALY. The vertical dotted line represents the base-case incidence level. Negative ICER values indicate dominant scenarios when incremental QALYs are positive.*
 
 | Risk Multiplier | Incremental Cost ($) | Incremental QALY | ICER ($/QALY) |
 |---:|---:|---:|---:|
@@ -2121,7 +2087,7 @@ At a risk multiplier of 2.0, the ICER decreases further to $2,430.05 per QALY ga
 
 At risk multipliers of 2.5 and 3.0, MCED screening is dominant because it produces both lower healthcare costs and greater expected health benefits.
 
-Although numerical ICERs can be calculated for these scenarios, they are reported as dominant rather than interpreted as conventional negative cost-effectiveness ratios.
+At risk multipliers of 2.5 and 3.0, the ICER becomes negative because incremental healthcare costs are negative while incremental QALYs remain positive. These scenarios are classified as dominant in the results table, while their numerical ICER values are retained in Figure 22 to illustrate the continuous trend across risk scenarios.
 
 The observed improvement in cost-effectiveness results from the combined effects of decreasing incremental healthcare costs and increasing incremental QALYs.
 
@@ -2145,31 +2111,32 @@ At risk multipliers of 2.5 and 3.0, the simulated outcomes enter the lower-right
 
 The cost-effectiveness plane therefore provides a combined representation of the economic and health-related consequences of increasing baseline cancer risk.
 
+
 ### 7.6 Critical Risk Threshold Results
 
-The bisection method is applied to estimate critical cancer risk multipliers at three willingness-to-pay thresholds and one cost-saving threshold.
+The ICER-based bisection method is applied to estimate critical cancer risk multipliers at three willingness-to-pay thresholds and one cost-saving boundary.
 
 | WTP Threshold ($/QALY) | Initial Search Interval | Estimated Risk Threshold |
-|---:|---|---:|
+|---:|---:|---:|
 | 150,000 | 0.50–0.75 | 0.6040 |
 | 100,000 | 0.75–1.00 | 0.7847 |
 | 50,000 | 1.00–1.25 | 1.1313 |
-| 0 (Cost-saving) | 2.00–2.50 | 2.0845 |
+| 0 (Cost neutrality) | 2.00–2.50 | 2.0845 |
 
 The corresponding simulated outcomes are:
 
-| WTP Threshold ($/QALY) | Incremental Cost ($) | Incremental QALY | INMB ($) |
+| WTP Threshold ($/QALY) | Incremental Cost ($) | Incremental QALY | ICER ($/QALY) |
 |---:|---:|---:|---:|
-| 150,000 | 10,524.05 | 0.070090 | −10.50 |
-| 100,000 | 8,954.84 | 0.089510 | −3.87 |
-| 50,000 | 6,192.23 | 0.123961 | 5.85 |
-| 0 | −0.14 | 0.202627 | 0.14 |
+| 150,000 | 10,524.05 | 0.070090 | 150,150 |
+| 100,000 | 8,954.84 | 0.089510 | 100,043 |
+| 50,000 | 6,192.23 | 0.123961 | 49,953 |
+| 0 | −0.14 | 0.202627 | −0.69 |
 
-All estimated threshold points have incremental net monetary benefits close to zero.
+The estimated ICER values are close to their corresponding willingness-to-pay thresholds.
 
-The small residual differences arise from terminating the bisection procedure once the risk interval width falls below the specified tolerance of 0.001.
+Small differences arise because the bisection method terminates when the risk interval width is no greater than 0.001, rather than requiring the ICER to equal the target threshold exactly.
 
-These values represent approximate model-based threshold estimates rather than exact roots or clinically validated cutoffs.
+These estimates represent approximate model-based thresholds rather than clinically validated screening eligibility criteria.
 
 #### Interpretation of Critical Risk Thresholds
 
@@ -2179,13 +2146,12 @@ At a threshold of $100,000 per QALY, the corresponding critical risk multiplier 
 
 At the more restrictive threshold of $50,000 per QALY, the estimated critical risk multiplier increases to approximately 1.131.
 
-The estimated cost-saving threshold is approximately 2.084 times the baseline cancer incidence.
+The estimated cost-neutral risk multiplier is approximately 2.0845. At this point, incremental healthcare costs approach zero while incremental QALYs remain positive.
 
-At this point, incremental healthcare costs approach zero while incremental QALYs remain positive.
+These results demonstrate that more restrictive economic thresholds require higher baseline cancer incidence levels under the current model assumptions.
 
-Thus, within the evaluated model and the observed risk-related trends, MCED screening requires progressively higher cancer incidence levels to satisfy more restrictive economic thresholds.
+The bisection method provides more precise threshold estimates beyond the eight predefined risk scenarios by repeatedly evaluating the complete simulation at intermediate risk levels.
 
-The critical risk estimates provide a quantitative extension of the scenario analysis, allowing the relationship between baseline cancer risk and cost-effectiveness to be evaluated beyond the original eight discrete risk scenarios.
 
 ### 7.7 Overall Discussion
 
@@ -2223,7 +2189,7 @@ The baseline cancer risk analysis introduces several additional assumptions.
 | Health outcomes | Survival and utility parameters are not adjusted for risk-specific comorbidities. |
 | Cohort accounting | The risk analysis inherits the original approximation of competing diagnosis and mortality events. |
 | Stage-shift rounding | Unnormalized stage-shift probabilities produce small differences in cumulative ordinary cancer diagnosis counts. |
-| Threshold estimation | Bisection identifies a bracketed threshold crossing within a specified numerical tolerance. |
+| Threshold estimation | ICER-based bisection requires positive incremental QALYs and assumes continuity within the selected search interval. Threshold estimates are subject to numerical tolerance. |
 | Parameter uncertainty | The analysis evaluates deterministic incidence scenarios without quantifying uncertainty in all model parameters. |
 | Clinical interpretation | Risk thresholds represent conditional model-based estimates rather than validated eligibility criteria for MCED screening. |
 
@@ -2350,19 +2316,19 @@ The computational performance of the baseline cancer risk analysis is measured u
 
 Execution time is recorded separately for input loading and precomputation, risk scenario simulation, figure generation, and threshold estimation.
 
-| Computational Task | Execution Time (s) | Percentage of Total Runtime |
-|---|---:|---:|
-| Input loading and precomputation | 0.2875 | 0.2% |
-| Eight risk scenarios | 22.3291 | 15.5% |
-| Figure generation | 0.6715 | 0.5% |
-| Threshold estimation | 120.7856 | 83.8% |
-| **Total execution time** | **144.0752** | **100.0%** |
 
-The average execution time per risk scenario is 2.7911 seconds.
+| Computational Task | Execution Time (s) |
+|---|---:|
+| Input loading and precomputation | 0.2858 |
+| Eight risk scenarios | 21.7388 |
+| Average time per scenario | 2.7174 |
+| Figure generation | 0.6660 |
+| Threshold estimation | 121.7429 |
+| Total execution time | 144.4393 |
 
-The complete risk analysis, including eight risk scenarios, six figures, four critical risk thresholds, and CSV exports, is completed in approximately 2.4 minutes.
+The eight predefined risk scenarios are completed in approximately 21.74 seconds, with an average execution time of 2.72 seconds per scenario.
 
-Threshold estimation represents the largest computational cost because the bisection algorithm requires repeated execution of the complete cost-effectiveness simulation.
+Threshold estimation accounts for most of the total execution time because each bisection iteration requires a complete simulation at a new risk multiplier.
 
 The reported execution times represent a single local execution and may vary across computing environments. Small differences between the sum of individual execution times and the total runtime arise from additional reporting and file export operations.
 

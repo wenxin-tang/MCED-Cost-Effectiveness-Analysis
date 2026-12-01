@@ -3,7 +3,6 @@ from pathlib import Path
 import time
 
 from simulation import load_inputs, run_simulation
-from cost_effectiveness import calculate_nmb
 from visualization import plot_risk_analysis
 
 
@@ -172,7 +171,7 @@ def find_risk_threshold(
     wtp: float = 100_000,
     tolerance: float = 0.001
 ) -> float:
-    """Estimate the risk threshold using bisection."""
+    """Estimate the risk threshold using ICER-based bisection."""
 
     if not 0 < lower < upper:
         raise ValueError("Invalid risk interval.")
@@ -184,15 +183,18 @@ def find_risk_threshold(
         raise ValueError("WTP must be non-negative.")
 
     def evaluate(risk: float) -> float:
-
         result = run_simulation(inputs, risk)
         cea = result["cea_results"]
 
-        return calculate_nmb(
-            cea["incremental_cost"],
-            cea["incremental_qaly"],
-            wtp
+        if cea["incremental_qaly"] <= 0:
+            raise ValueError("Incremental QALY must be positive.")
+
+        icer = (
+            cea["incremental_cost"]
+            / cea["incremental_qaly"]
         )
+
+        return icer - wtp
 
     lower_value = evaluate(lower)
     upper_value = evaluate(upper)
@@ -203,10 +205,9 @@ def find_risk_threshold(
     if upper_value == 0:
         return upper
 
-    if lower_value > 0 or upper_value < 0:
+    if lower_value < 0 or upper_value > 0:
         raise ValueError(
-            "The interval must bracket an increasing "
-            "net monetary benefit crossing."
+            "The interval must bracket a decreasing ICER crossing."
         )
 
     while upper - lower > tolerance:
@@ -214,10 +215,10 @@ def find_risk_threshold(
         middle = (lower + upper) / 2
         value = evaluate(middle)
 
-        if value >= 0:
-            upper = middle
-        else:
+        if value > 0:
             lower = middle
+        else:
+            upper = middle
 
     return (lower + upper) / 2
 
@@ -253,11 +254,9 @@ def analyze_risk_thresholds(inputs: dict) -> list[dict]:
             "risk_threshold": threshold,
             "incremental_cost": cea["incremental_cost"],
             "incremental_qaly": cea["incremental_qaly"],
-            "icer": cea["icer"],
-            "incremental_nmb": calculate_nmb(
-                cea["incremental_cost"],
-                cea["incremental_qaly"],
-                wtp
+            "icer": (
+                cea["incremental_cost"]
+                / cea["incremental_qaly"]
             )
         })
 
