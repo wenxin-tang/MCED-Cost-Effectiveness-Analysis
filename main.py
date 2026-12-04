@@ -1,5 +1,7 @@
-import random
+# Author: Wenxin
+# AI assistance: Code organization and output formatting.
 
+import random
 from load_data import load_incidence,load_mortality,load_stage_shift,load_dwell_time,load_sensitivity,load_uc_screening,load_workup_cost, load_survival, load_treatment_cost,load_baseline_utility,load_cancer_utility
 from usual_care import simulate_usual_care, summarize_diagnoses
 from MCED import build_time_shift_distributions,simulate_mced,simulate_overdiagnosis,track_mced_population,summarize_mced_diagnoses,count_stage_shifted_cases,estimate_true_positives
@@ -9,7 +11,7 @@ from survival import build_diagnosis_records
 from health import calculate_life_years, calculate_qalys
 from cost_effectiveness import calculate_icer
 from visualization import plot_usual_care, plot_mced, plot_economic, plot_health,plot_cost_effectiveness
-
+from config import CSO_accuracy
 
 
 def print_comparison(title: str, rows: list[tuple[str, float, float]]) -> None:
@@ -20,7 +22,6 @@ def print_comparison(title: str, rows: list[tuple[str, float, float]]) -> None:
     print(f"{'Outcome':<28}{'UC':>15}{'MCED + UC':>15}")
     for label, uc, mced in rows:
         print(f"{label:<28}{uc:>15,.2f}{mced:>15,.2f}")
-
 
 def main() -> None:
     random.seed(15)
@@ -49,8 +50,10 @@ def main() -> None:
     # 3. Diagnosis summary and population balance
     uc_totals = summarize_diagnoses(uc_results)
     mced_totals = summarize_mced_diagnoses(mced_results)
-    accounted = sum(row["diagnoses"] + row["overdiagnosed"] + row["deaths"]
-                    for row in mced_population) + mced_population[-1]["remaining"]
+    accounted = 0
+    for row in mced_population:
+        accounted += row["diagnoses"] + row["overdiagnosed"] + row["deaths"]
+    accounted += mced_population[-1]["remaining"]
     assert abs(cohort_size - accounted) < 1e-6
 
     # 4. MCED true positives
@@ -80,7 +83,7 @@ def main() -> None:
     mced_qaly = calculate_qalys(mced_population,mced_records,baseline_utility,cancer_utility,mced_workup["annual_events"],cohort_size)
     cea_results = calculate_icer(uc_total_cost / cohort_size,mced_total_cost / cohort_size,uc_qaly["qaly_per_person"],mced_qaly["qaly_per_person"])
     
-    assert abs(mced_workup["incorrect_cso"] - total_tp * (1 - 0.887)) < 1e-6
+    assert abs(mced_workup["incorrect_cso"] - total_tp * (1 - CSO_accuracy)) < 1e-6
     assert uc_workup["mced_fp"] == 0
     assert 0 <= uc_qaly["total_qaly"] <= uc_ly["total_ly"]
     assert 0 <= mced_qaly["total_qaly"] <= mced_ly["total_ly"]
@@ -89,8 +92,11 @@ def main() -> None:
     
 
     # 6. Report results
-    stage_rows = [(f"Stage {stage}", uc_totals[stage], mced_totals[stage])
-                  for stage in range(1, 5)]
+    stage_rows = []
+    for stage in range(1, 5):
+        stage_rows.append((f"Stage {stage}", uc_totals[stage], mced_totals[stage]))
+    stage_rows.append(("Total", sum(uc_totals.values()), sum(mced_totals.values())))
+    print_comparison("Ordinary cancer diagnoses", stage_rows)
     stage_rows.append(("Total", sum(uc_totals.values()), sum(mced_totals.values())))
     print_comparison("Ordinary cancer diagnoses", stage_rows)
     print(f"Stage-shifted cases: {count_stage_shifted_cases(mced_results):,.2f}")
@@ -111,19 +117,22 @@ def main() -> None:
         ("MCED FP workup", uc_workup["mced_fp_cost"], mced_workup["mced_fp_cost"]),
         ("Incorrect CSO workup", uc_workup["cso_cost"], mced_workup["cso_cost"]),
         ("Total workup", uc_workup["total_cost"], mced_workup["total_cost"]),]
-    print_comparison("Discounted costs per person ($)", [
-        (label, uc / cohort_size, mced / cohort_size)
-        for label, uc, mced in cost_rows])
+    cost_per_person = []
+    for label, uc, mced in cost_rows:
+        cost_per_person.append((label, uc /cohort_size, mced/ cohort_size))
+    print_comparison("Discounted costs per person ($)", cost_per_person)
     incremental_screening = (mced_cost["total_cost"] - uc_cost["total_cost"]) / cohort_size
     incremental_workup = (mced_workup["total_cost"] - uc_workup["total_cost"]) / cohort_size
     print(f"Incremental screening cost: ${incremental_screening:,.2f}")
     print(f"Incremental workup cost: ${incremental_workup:,.2f}")
     
-    print_comparison("Treatment costs by stage per person ($)",
-        [(f"Stage {stage}",
-          uc_treatment["stage_costs"][stage] / cohort_size,
-          mced_treatment["stage_costs"][stage] / cohort_size)
-        for stage in range(1, 5)])
+    treatment_rows = []
+
+    for stage in range(1, 5):
+        uc_stage_cost = uc_treatment["stage_costs"][stage] / cohort_size
+        mced_stage_cost = mced_treatment["stage_costs"][stage] / cohort_size
+        treatment_rows.append((f"Stage {stage}", uc_stage_cost, mced_stage_cost))
+    print_comparison("Treatment costs by stage per person ($)", treatment_rows)
     print_comparison("Total discounted costs per person ($)",
         [("Screening",uc_cost["total_cost"] / cohort_size,mced_cost["total_cost"] / cohort_size),
         ("Workup",uc_workup["total_cost"] / cohort_size,mced_workup["total_cost"] / cohort_size),

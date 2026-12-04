@@ -98,8 +98,9 @@ python -m pytest tests/ -v
 - 20 integration tests passed.
 - Eight risk scenarios evaluated.
 - Four critical risk thresholds estimated.
-- Average simulation time: approximately 2.79 seconds per risk scenario.
-- Complete risk analysis runtime: approximately 144 seconds in the reported local execution.
+- Average simulation time: approximately 2.72 seconds per risk scenario.
+- Eight risk scenarios: approximately 21.74 seconds.
+- Complete risk analysis runtime: approximately 144 seconds.
 
 ## Documentation
 

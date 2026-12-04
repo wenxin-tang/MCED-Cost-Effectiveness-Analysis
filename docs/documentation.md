@@ -1,5 +1,41 @@
 # Cost-Effectiveness Analysis of Multi-Cancer Early Detection (MCED)
 
+
+## Quick Summary
+
+This project develops a modular Python-based cohort simulation
+to investigate how baseline cancer risk influences the
+cost-effectiveness of MCED screening.
+
+### Key Results
+
+| Outcome | Result |
+|---|---:|
+| Incremental cost per person | $7,202.36 |
+| Incremental LY | 0.1453 |
+| Incremental QALY | 0.1113 |
+| Base-case ICER | $64,697.67/QALY |
+| Cost-neutral risk multiplier | 2.0845 |
+| Reported tests passed | 43/43 |
+
+Under the current model assumptions, higher baseline cancer
+incidence improves MCED cost-effectiveness, suggesting
+potential economic value in targeted screening.
+
+## Table of Contents
+
+- [1. Introduction](#1-introduction)
+- [2. Usual Care Model](#2-usual-care-model)
+- [3. MCED Screening Model](#3-mced-screening-model)
+- [4. Economic Evaluation](#4-economic-evaluation)
+- [5. Health Outcomes](#5-health-outcomes)
+- [6. Cost-effectiveness Analysis](#6-cost-effectiveness-analysis)
+- [7. Baseline Cancer Risk Analysis](#7-baseline-cancer-risk-analysis)
+- [8. Model Validation and Testing](#8-model-validation-and-testing)
+- [9. Installation and Usage](#9-installation-and-usage)
+- [10. References](#10-references)
+
+
 ## 1. Introduction
 
 ### 1.1 Background

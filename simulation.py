@@ -1,5 +1,6 @@
+# Author: Wenxin
+# AI assistance: Code organization and output formatting.
 import random
-
 from load_data import load_incidence,load_mortality,load_stage_shift,load_dwell_time,load_uc_screening,load_sensitivity,load_workup_cost,load_survival,load_treatment_cost,load_baseline_utility,load_cancer_utility
 from usual_care import simulate_usual_care,summarize_diagnoses
 from MCED import build_time_shift_distributions,simulate_mced,simulate_overdiagnosis,track_mced_population,summarize_mced_diagnoses,count_stage_shifted_cases,estimate_true_positives
@@ -46,166 +47,63 @@ def adjust_incidence(
     """
     if risk_multiplier <= 0:
         raise ValueError("Risk multiplier must be positive.")
-    return {
-        key: rate * risk_multiplier
-        for key, rate in incidence.items()
-    }
+    adjusted_incidence = {}
+    for key, rate in incidence.items():
+        adjusted_incidence[key] = rate * risk_multiplier
+    return adjusted_incidence
     
 def run_simulation(
     inputs: dict,
     risk_multiplier: float = 1.0
 ) -> dict:
     """Run the complete MCED cost-effectiveness simulation."""
-    # 1. Adjust baseline cancer incidence
-    incidence = adjust_incidence(
-        inputs["incidence"],
-        risk_multiplier
-    )
+    # Adjust baseline cancer incidence
+    incidence = adjust_incidence(inputs["incidence"],risk_multiplier)
 
-    # 2. Usual care simulation
-    uc_results = simulate_usual_care(
-        incidence,
-        inputs["mortality"]
-    )
-
+    # Usual care simulation
+    uc_results = simulate_usual_care(incidence,inputs["mortality"])
     cohort_size = uc_results[0]["population"]
 
-    # 3. MCED simulation
-    mced_results = simulate_mced(
-        uc_results,
-        inputs["stage_shift"],
-        inputs["dwell_time"],
-        distributions=inputs["distributions"]
-    )
+    # MCED simulation
+    mced_results = simulate_mced(uc_results,inputs["stage_shift"],inputs["dwell_time"],distributions=inputs["distributions"])
+    overdiagnosed_results = simulate_overdiagnosis(uc_results,inputs["stage_shift"],inputs["dwell_time"],distributions=inputs["distributions"])
+    mced_population = track_mced_population(uc_results,mced_results,overdiagnosed_results)
 
-    overdiagnosed_results = simulate_overdiagnosis(
-        uc_results,
-        inputs["stage_shift"],
-        inputs["dwell_time"],
-        distributions=inputs["distributions"]
-    )
-
-    mced_population = track_mced_population(
-        uc_results,
-        mced_results,
-        overdiagnosed_results
-    )
-
-    # 4. Diagnosis summary
+    # Diagnosis summary
     uc_totals = summarize_diagnoses(uc_results)
-
     mced_totals = summarize_mced_diagnoses(mced_results)
+    true_positives = estimate_true_positives(mced_results,overdiagnosed_results,inputs["same_stage_probabilities"])
 
-    true_positives = estimate_true_positives(
-        mced_results,
-        overdiagnosed_results,
-        inputs["same_stage_probabilities"]
-    )
+    # Screening costs
+    uc_cost = calculate_screening_cost(uc_results,inputs["uc_screening"],use_mced=False)
+    mced_cost = calculate_screening_cost(mced_population,inputs["uc_screening"],use_mced=True)
 
-    # 5. Screening costs
-    uc_cost = calculate_screening_cost(
-        uc_results,
-        inputs["uc_screening"],
-        use_mced=False
-    )
+    # Diagnostic workup costs
+    uc_workup = calculate_workup_cost(uc_results,inputs["uc_screening"],inputs["workup_cost"])
+    mced_workup = calculate_workup_cost(mced_population,inputs["uc_screening"],inputs["workup_cost"],true_positives=true_positives,use_mced=True)
 
-    mced_cost = calculate_screening_cost(
-        mced_population,
-        inputs["uc_screening"],
-        use_mced=True
-    )
+    # Standardized diagnosis records
+    uc_records = build_diagnosis_records(uc_results,inputs["survival"])
+    mced_records = build_diagnosis_records(uc_results,inputs["survival"],mced_results,overdiagnosed_results)
 
-    # 6. Diagnostic workup costs
-    uc_workup = calculate_workup_cost(
-        uc_results,
-        inputs["uc_screening"],
-        inputs["workup_cost"]
-    )
+    # Cancer treatment costs
+    uc_treatment = calculate_treatment_cost(uc_records,inputs["treatment_cost"])
+    mced_treatment = calculate_treatment_cost(mced_records,inputs["treatment_cost"])
 
-    mced_workup = calculate_workup_cost(
-        mced_population,
-        inputs["uc_screening"],
-        inputs["workup_cost"],
-        true_positives=true_positives,
-        use_mced=True
-    )
+    # Total costs
+    uc_total_cost = (uc_cost["total_cost"]+ uc_workup["total_cost"]+ uc_treatment["total_cost"])
+    mced_total_cost = (mced_cost["total_cost"]+ mced_workup["total_cost"]+ mced_treatment["total_cost"])
 
-    # 7. Standardized diagnosis records
-    uc_records = build_diagnosis_records(
-        uc_results,
-        inputs["survival"]
-    )
+    # Life years
+    uc_ly = calculate_life_years(uc_results,uc_records,cohort_size)
+    mced_ly = calculate_life_years(mced_population,mced_records,cohort_size)
 
-    mced_records = build_diagnosis_records(
-        uc_results,
-        inputs["survival"],
-        mced_results,
-        overdiagnosed_results
-    )
+    # Quality-adjusted life years
+    uc_qaly = calculate_qalys(uc_results,uc_records,inputs["baseline_utility"],inputs["cancer_utility"],uc_workup["annual_events"],cohort_size)
+    mced_qaly = calculate_qalys(mced_population,mced_records,inputs["baseline_utility"],inputs["cancer_utility"],mced_workup["annual_events"],cohort_size)
 
-    # 8. Cancer treatment costs
-    uc_treatment = calculate_treatment_cost(
-        uc_records,
-        inputs["treatment_cost"]
-    )
-
-    mced_treatment = calculate_treatment_cost(
-        mced_records,
-        inputs["treatment_cost"]
-    )
-
-    # 9. Total costs
-    uc_total_cost = (
-        uc_cost["total_cost"]
-        + uc_workup["total_cost"]
-        + uc_treatment["total_cost"]
-    )
-
-    mced_total_cost = (
-        mced_cost["total_cost"]
-        + mced_workup["total_cost"]
-        + mced_treatment["total_cost"]
-    )
-
-    # 10. Life years
-    uc_ly = calculate_life_years(
-        uc_results,
-        uc_records,
-        cohort_size
-    )
-
-    mced_ly = calculate_life_years(
-        mced_population,
-        mced_records,
-        cohort_size
-    )
-
-    # 11. Quality-adjusted life years
-    uc_qaly = calculate_qalys(
-        uc_results,
-        uc_records,
-        inputs["baseline_utility"],
-        inputs["cancer_utility"],
-        uc_workup["annual_events"],
-        cohort_size
-    )
-
-    mced_qaly = calculate_qalys(
-        mced_population,
-        mced_records,
-        inputs["baseline_utility"],
-        inputs["cancer_utility"],
-        mced_workup["annual_events"],
-        cohort_size
-    )
-
-    # 12. Cost-effectiveness analysis
-    cea_results = calculate_icer(
-        uc_total_cost / cohort_size,
-        mced_total_cost / cohort_size,
-        uc_qaly["qaly_per_person"],
-        mced_qaly["qaly_per_person"]
-    )
+    # Cost-effectiveness analysis
+    cea_results = calculate_icer(uc_total_cost / cohort_size,mced_total_cost / cohort_size,uc_qaly["qaly_per_person"],mced_qaly["qaly_per_person"])
 
     return {
         "risk_multiplier": risk_multiplier,
