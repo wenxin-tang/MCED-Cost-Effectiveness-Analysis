@@ -1,5 +1,7 @@
-from survival import survival_probability
+# Author: Xinyi
+# AI assistance: Code organization and output formatting.
 
+from survival import survival_probability
 
 # Life Years
 def calculate_pre_diagnosis_ly(
