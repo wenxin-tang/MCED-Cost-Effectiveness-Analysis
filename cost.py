@@ -2,9 +2,11 @@ from survival import survival_probability
 
 def discount(value: float, years: float, rate: float = 0.03) -> float:
     """
-    Calculate the present value.
+    Convert a future cost to its value at the model's starting age.
+
+    years is the number of years from the starting age to the cost.
+    rate is the annual discount rate as a decimal, such as 0.03 for 3%.
     """
-    # Express future costs in present value at the model's starting age.
     return value / (1 + rate) ** years
 
 def calculate_screening_cost(
