@@ -1,3 +1,6 @@
+# Author: Xinyi
+# AI assistance: Code organization and output formatting.
+
 def calculate_icer(
     uc_cost: float,
     mced_cost: float,
