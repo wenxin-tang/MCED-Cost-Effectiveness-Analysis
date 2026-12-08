@@ -1,3 +1,6 @@
+# Author: Xinyi
+# AI assistance: Code organization and output formatting.
+
 from survival import survival_probability
 
 def discount(value: float, years: float, rate: float = 0.03) -> float:
