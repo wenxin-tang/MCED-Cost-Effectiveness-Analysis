@@ -4,8 +4,9 @@ def discount(value: float, years: float, rate: float = 0.03) -> float:
     """
     Convert a future cost to its value at the model's starting age.
 
-    years is the number of years from the starting age to the cost.
-    rate is the annual discount rate as a decimal, such as 0.03 for 3%.
+    value is the cost before discounting. years is the time from the
+    starting age to the cost. rate is the annual discount rate as a decimal
+    (0.03 means 3%). The returned cost uses the same currency as value.
     """
     return value / (1 + rate) ** years
 
@@ -21,7 +22,14 @@ def calculate_screening_cost(
     discount_rate: float = 0.03
 ) -> dict:
     """
-    Calculate lifetime discounted screening costs.
+    Calculate screening costs over the simulated ages.
+
+    Each population row gives the age and number of people. Usual care
+    costs depend on screening eligibility, frequency, and cost per test.
+    When use_mced is True, the MCED cost also depends on how many people
+    take the test and its price. The upper age limits are inclusive.
+
+    Return the discounted usual care cost, MCED cost, and their sum.
     """
     uc_cost = 0.0
     mced_cost = 0.0
@@ -47,7 +55,15 @@ def calculate_uc_fp(
     workup_cost: dict
 ) -> tuple[float, float]:
     """
-    Calculate annual usual care false positives and costs.
+    Estimate one year's false positives from usual care screening.
+
+    healthy is the estimated number of people without a cancer diagnosis
+    in that year. For each screening type, eligibility and frequency
+    determine the expected number of tests, and 1 - specificity gives
+    the false-positive rate.
+
+    Return the expected number of false positives and their total
+    diagnostic workup cost before discounting.
     """
     total_fp = 0.0
     total_cost = 0.0
@@ -67,7 +83,15 @@ def calculate_mced_fp(
     hematologic_fraction: float = 4 / 33
 ) -> tuple[float, float]:
     """
-    Calculate annual MCED false positives and costs.
+    Estimate one year's false positives from MCED screening.
+
+    Apply the adherence rate to the population without a diagnosis, then
+    apply 1 - mced_specificity to estimate the number of false positives.
+    The hematologic_fraction weights the lymphoma workup cost. The rest
+    of the weight goes to the mean cost over the other included cancers,
+    excluding the catch-all "other" category.
+
+    Return the expected false-positive count and undiscounted workup cost.
     """
     fp = (healthy* mced_adherence* (1 - mced_specificity))
     non_hematologic_costs = [cost for cancer, cost in workup_cost.items() 
@@ -84,7 +108,15 @@ def calculate_incorrect_cso(
     cso_accuracy: float = 0.887
 ) -> tuple[float, float]:
     """
-    Calculate annual incorrect CSO events and costs.
+    Estimate incorrect cancer signal origins (CSOs) in one year.
+
+    true_positives maps (age, cancer) to expected true-positive counts.
+    Multiplying by 1 - cso_accuracy estimates how often the test points
+    to the wrong cancer origin. The workup cost for those events is the
+    mean cost across alternative cancers, excluding the correct cancer
+    and the catch-all "other" category.
+
+    Return the expected incorrect CSO count and undiscounted workup cost.
     """
     total_incorrect = 0.0
     total_cost = 0.0
@@ -112,7 +144,17 @@ def calculate_workup_cost(
     discount_rate: float = 0.03
 ) -> dict:
     """
-    Calculate lifetime diagnostic workup costs.
+    Summarize diagnostic workups over the simulated ages.
+
+    Each population row gives the age, population, and diagnoses. The
+    diagnoses can be a total or a dictionary of counts. Overdiagnosed
+    cases, when provided separately, are added to the diagnosis total.
+    Subtract diagnoses from the population, with a minimum of zero. Each
+    program uses inclusive screening ages. If use_mced is True, supply
+    true_positives to estimate incorrect cancer origins.
+
+    Return the event counts, their discounted costs, the combined cost,
+    and the event counts for each age.
     """
     if use_mced and true_positives is None:
         raise ValueError("MCED true-positive data are required.")
@@ -174,7 +216,16 @@ def calculate_treatment_cost(
     max_age: int = 100
 ) -> dict:
     """
-    Calculate discounted cancer treatment costs.
+    Estimate treatment costs over the simulated years after diagnosis.
+
+    Each diagnosis record gives the cancer, stage, age, and case count.
+    treatment_cost maps (cancer, stage) to yearly costs, starting in the
+    diagnosis year. For each treatment year before reaching max_age,
+    weight the cost by the expected number of surviving cases and
+    discount it to start_age.
+
+    Return the discounted total, totals by stage and cancer, and the
+    part of the total attributable to overdiagnosed cases.
     """
     total_cost = 0.0
     stage_costs = {stage: 0.0 for stage in range(1, 5)}
