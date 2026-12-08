@@ -5,10 +5,8 @@ def discount(value: float, years: float, rate: float = 0.03) -> float:
     Convert a future cost to its value at the model's starting age.
 
     value is the cost before discounting. 
-    years is the time from the
-    starting age to the cost. 
-    rate is the annual discount rate as a decimal
-    (0.03 means 3%). 
+    years is the time from the starting age to the cost. 
+    rate is the annual discount rate as a decimal (0.03 means 3%). 
     
     The returned cost uses the same currency as value.
     """
