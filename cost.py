@@ -4,6 +4,7 @@ def discount(value: float, years: float, rate: float = 0.03) -> float:
     """
     Calculate the present value.
     """
+    # Express future costs in present value at the model's starting age.
     return value / (1 + rate) ** years
 
 def calculate_screening_cost(
@@ -49,6 +50,7 @@ def calculate_uc_fp(
     total_fp = 0.0
     total_cost = 0.0
     for cancer, screening in uc_screening.items():
+        # Among people without cancer, 1 - specificity is the false-positive rate.
         fp = (healthy* screening["eligible_fraction"]* screening["frequency"]* (1 - screening["specificity"]))
         total_fp += fp
         total_cost += fp * workup_cost[cancer]
@@ -69,6 +71,7 @@ def calculate_mced_fp(
     non_hematologic_costs = [cost for cancer, cost in workup_cost.items() 
                              if cancer not in ("lymphoma", "other")]
     mean_non_hematologic = (sum(non_hematologic_costs) / len(non_hematologic_costs))
+    # Use a weighted average of the lymphoma cost and the mean for other included cancers.
     mean_fp_cost = (hematologic_fraction * workup_cost["lymphoma"]+ (1 - hematologic_fraction) * mean_non_hematologic)
     return fp, fp * mean_fp_cost
 
@@ -85,6 +88,7 @@ def calculate_incorrect_cso(
     total_cost = 0.0
     for cancer in workup_cost:
         tp = true_positives.get((age, cancer), 0.0)
+        # These are true positives for which the test points to the wrong cancer origin.
         incorrect = tp * (1 - cso_accuracy)
         alternative_costs = [cost for other, cost in workup_cost.items()
                              if other != cancer and other != "other"]
@@ -122,6 +126,7 @@ def calculate_workup_cost(
     for row in population_results:
         age = row["age"]
         years = age - start_age
+        # Count all diagnosed cases before estimating who can have a false positive.
         diagnoses = row["diagnoses"]
         if isinstance(diagnoses, dict):
             diagnoses = sum(diagnoses.values())
@@ -184,8 +189,10 @@ def calculate_treatment_cost(
             # Stop accumulating costs at the maximum age
             if age + t >= max_age:
                 break
+            # Estimate how many cases are still alive to incur this year's treatment cost.
             alive_probability = survival_probability(row, t)
             expected_cost = cases * alive_probability * annual_cost
+            # Discount from the model start, including the years before diagnosis.
             patient_cost += discount(expected_cost,age - start_age + t,discount_rate)
         total_cost += patient_cost
         stage_costs[stage] += patient_cost
