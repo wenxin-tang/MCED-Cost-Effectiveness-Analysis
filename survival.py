@@ -1,3 +1,6 @@
+# Author: Xinyi
+# AI assistance: Code organization and output formatting.
+
 import math
 from load_data import get_age_group
 
