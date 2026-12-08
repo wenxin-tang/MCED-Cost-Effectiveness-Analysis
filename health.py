@@ -1,0 +1,176 @@
+from survival import survival_probability
+
+
+# Life Years
+def calculate_pre_diagnosis_ly(
+    population_results: list[dict],
+    start_age: int = 50,
+    discount_rate: float = 0.03
+) -> float:
+    """
+    Calculate discounted life years before cancer diagnosis.
+    """
+    total_ly = 0.0
+    for row in population_results:
+        age = row["age"]
+        population = row["population"]
+        deaths = row["deaths"]
+        diagnoses = row["diagnoses"]
+        if isinstance(diagnoses, dict):
+            diagnoses = sum(diagnoses.values())
+        overdiagnosed = row.get("overdiagnosed", 0.0)
+        person_years = (population - diagnoses - overdiagnosed - deaths / 2)
+        total_ly += person_years / ((1 + discount_rate) ** (age - start_age))
+    return total_ly
+
+
+def calculate_post_diagnosis_ly(
+    records: list[dict],
+    start_age: int = 50,
+    max_age: int = 100,
+    discount_rate: float = 0.03
+) -> float:
+    """
+    Calculate discounted life years after cancer diagnosis.
+    """
+    total_ly = 0.0
+    for row in records:
+        age = row["age"]
+        cases = row["cases"]
+        for t in range(max_age - age):
+            if row["overdiagnosed"]:
+                # Preserve the original background death age
+                person_years = max(0.0,min(1.0, row["mean_survival"] - t))
+            else:
+                survival_start = survival_probability(row, t)
+                survival_end = survival_probability(row, t + 1)
+                person_years = (survival_start + survival_end) / 2
+            total_ly += (cases * person_years/ (1 + discount_rate) ** (age - start_age + t))
+    return total_ly
+
+
+def calculate_life_years(
+    population_results: list[dict],
+    records: list[dict],
+    cohort_size: float,
+    start_age: int = 50,
+    max_age: int = 100,
+    discount_rate: float = 0.03
+) -> dict:
+    """
+    Calculate total discounted life years.
+    """
+    pre_ly = calculate_pre_diagnosis_ly(
+        population_results,
+        start_age,
+        discount_rate
+    )
+    post_ly = calculate_post_diagnosis_ly(
+        records,
+        start_age,
+        max_age,
+        discount_rate
+    )
+    total_ly = pre_ly + post_ly
+    return {
+        "pre_diagnosis_ly": pre_ly,
+        "post_diagnosis_ly": post_ly,
+        "total_ly": total_ly,
+        "ly_per_person": total_ly / cohort_size
+    }
+    
+    
+# Quality-adjusted Life Years
+def calculate_pre_diagnosis_qaly(
+    population_results: list[dict],
+    baseline_utility: dict,
+    start_age: int = 50,
+    discount_rate: float = 0.03
+) -> float:
+    """
+    Calculate discounted QALYs before cancer diagnosis.
+    """
+    total_qaly = 0.0
+    for row in population_results:
+        age = row["age"]
+        diagnoses = row["diagnoses"]
+        if isinstance(diagnoses, dict):
+            diagnoses = sum(diagnoses.values())
+        person_years = (row["population"]- diagnoses- row.get("overdiagnosed", 0.0)- row["deaths"] / 2)
+        total_qaly += (person_years* baseline_utility[age]/ (1 + discount_rate) ** (age - start_age))
+    return total_qaly
+
+
+def calculate_post_diagnosis_qaly(
+    records: list[dict],
+    baseline_utility: dict,
+    cancer_utility: dict,
+    start_age: int = 50,
+    max_age: int = 100,
+    utility_duration: int = 5,
+    discount_rate: float = 0.03
+) -> float:
+    """
+    Calculate discounted QALYs after cancer diagnosis.
+    """
+    total_qaly = 0.0
+    for row in records:
+        cancer = row["cancer"]
+        stage = row["stage"]
+        age = row["age"]
+        cases = row["cases"]
+        for t in range(max_age - age):
+            # Expected survival during this cycle
+            if row["overdiagnosed"]:
+                person_years = max(0.0,min(1.0, row["mean_survival"] - t))
+            else:
+                person_years = (survival_probability(row, t)+ survival_probability(row, t + 1)) / 2
+            # Age-specific baseline utility
+            utility = baseline_utility[age + t]
+            # Cancer-related utility adjustment
+            if t < utility_duration:
+                utility *= cancer_utility[(cancer, stage)]
+            total_qaly += (cases* person_years* utility/ (1 + discount_rate) ** (age - start_age + t))
+    return total_qaly
+
+
+def calculate_screening_disutility(
+    annual_events: list[dict],
+    start_age: int = 50,
+    fp_disutility: float = 0.05,
+    fp_disutility_duration: float = 0.5,
+    discount_rate: float = 0.03
+) -> float:
+    """
+    Calculate QALY losses from additional diagnostic events.
+    """
+    total_loss = 0.0
+    for row in annual_events:
+        age = row["age"]
+        events = (row["uc_fp"]+ row["mced_fp"]+ row["incorrect_cso"])
+        total_loss += (events* fp_disutility* fp_disutility_duration/ (1 + discount_rate) ** (age - start_age))
+    return total_loss
+
+
+def calculate_qalys(
+    population_results: list[dict],
+    records: list[dict],
+    baseline_utility: dict,
+    cancer_utility: dict,
+    annual_events: list[dict],
+    cohort_size: float
+) -> dict:
+    """
+    Calculate total discounted quality-adjusted life years.
+    """
+    pre_qaly = calculate_pre_diagnosis_qaly(population_results,baseline_utility)
+    post_qaly = calculate_post_diagnosis_qaly(records,baseline_utility,cancer_utility)
+    screening_loss = calculate_screening_disutility(annual_events)
+    total_qaly = (pre_qaly+ post_qaly- screening_loss)
+    return {
+        "pre_diagnosis_qaly": pre_qaly,
+        "post_diagnosis_qaly": post_qaly,
+        "screening_qaly_loss": screening_loss,
+        "total_qaly": total_qaly,
+        "qaly_per_person": total_qaly / cohort_size
+    }
