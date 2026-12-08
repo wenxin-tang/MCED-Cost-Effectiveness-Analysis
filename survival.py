@@ -9,7 +9,12 @@ def get_mean_survival(
     survival: dict
 ) -> float:
     """
-    Retrieve age- and stage-specific mean survival.
+    Look up mean survival in years for a cancer, age group, and stage.
+
+    clinical_age is the age at usual-care diagnosis. For an MCED case,
+    use that age to choose the age group and use the stage at MCED
+    detection to choose the stage. The survival table is keyed by
+    (cancer, age_group, stage).
     """
     age_group = get_age_group(clinical_age)
     return survival[(cancer, age_group, stage)]
@@ -22,7 +27,17 @@ def build_diagnosis_records(
     overdiagnosed_results: list[dict] | None = None
 ) -> list[dict]:
     """
-    Standardize diagnosis records for economic evaluation.
+    Build diagnosis records for the cost and health calculations.
+
+    If mced_results is None, expand the usual-care counts by age, cancer,
+    and stage. These cases have zero lead time. Otherwise, build the
+    records from the MCED scenario. Lead time is the usual-care diagnosis
+    age minus the age at detection under MCED.
+
+    Append any overdiagnosed cases with no usual-care diagnosis age.
+    For those cases, mean_survival stores a fixed cutoff based on the
+    original death age. Return a list of records with case counts,
+    diagnosis ages and stages, and the survival inputs for each group.
     """
     records = []
     # Usual care
@@ -72,6 +87,7 @@ def build_diagnosis_records(
             "clinical_age": None,
             "cases": row["cases"],
             "lead_time": 0,
+            # Set the cutoff half a year after reaching the original death age.
             "mean_survival": death_age - age + 0.5,
             "overdiagnosed": True
         })
@@ -80,7 +96,15 @@ def build_diagnosis_records(
 
 def survival_probability(record: dict,years: float) -> float:
     """
-    Estimate survival probability after diagnosis.
+    Return the probability of being alive years after the recorded diagnosis.
+
+    An overdiagnosed case has probability 1 before its fixed cutoff and
+    0 at or after it. Other cases have probability 1 through the end of
+    lead time. After that, use exponential survival, with time measured
+    from the end of lead time and mean_survival as the mean in years.
+
+    Raise ValueError for negative elapsed time or a nonpositive mean
+    when the exponential calculation is needed.
     """
     if years < 0:
         raise ValueError("Years must be non-negative.")
