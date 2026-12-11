@@ -10,11 +10,18 @@ def apply_time_shift(
     """
     Estimate how much earlier cancer is diagnosed using exponential dwell-time distributions.
     """
-    if not 1 <= mced_stage <= uc_stage <= 4:
+    # MCED stage must be no later than usual care stage. 
+    if mced_stage < 1 or mced_stage > uc_stage or uc_stage > 4: 
         raise ValueError("Invalid cancer stage transition.")
+    
+    # Start with zero years of earlier detection.
     time_shift = 0.0
+
+    # Loop from the mced detected stage up to but not including the usual care detected stage. 
     for stage in range(mced_stage, uc_stage):
+        # Look up the average time the cancer spends in the current stage.
         mean_dwell_time = dwell_time[(cancer, stage)]
+        # Draw one random duration using that average, then add it to the total.
         time_shift += random.expovariate(1 / mean_dwell_time)
     return time_shift
 
@@ -28,16 +35,28 @@ def get_time_shift_distribution(
     """
     Estimate the annual time-shift distribution.
     """
+    # If the stage is unchanged, this model assigns a time shift of zero.
     if uc_stage == mced_stage:
         return {0: 1.0}
+
+    # Track the nummber of trials that give each whole-year value.
     counts = Counter()
+
+    # Generate a possible timeshift for each trial 
     for _ in range(num_samples):
         time_shift = apply_time_shift(cancer, uc_stage, mced_stage, dwell_time)
+        # Keep only the whole years. For example, 1.8 years becomes 1.
         years = int(time_shift)
+        # Count one more trial with this whole-year value.
         counts[years] += 1
+
+    # Store the estimated probability for each whole year value.
     distribution = {}
     for years, count in counts.items():
+        # Obtain the probability by dividing the number of trials gving a whole year value by the total number of trials.
         distribution[years] = count / num_samples
+
+    # Return the probabilities in order from the smallest time shift to the largest.
     return dict(sorted(distribution.items()))
 
 
@@ -46,16 +65,18 @@ def build_time_shift_distributions(stage_shift: dict,dwell_time: dict) -> dict:
     Precompute time-shift distributions.
     """
     distributions = {}
+
+    # Read the cancer, usual care stage and MCED stage and their corresponding probabilities. 
     for key, probability in stage_shift.items():
+        # If a cancer detected at a certain stage by either method has zero probability, skip it
         if probability == 0:
             continue
-        cancer, uc_stage, mced_stage = key
-        distributions[key] = get_time_shift_distribution(
-            cancer,
-            uc_stage,
-            mced_stage,
-            dwell_time
+        # Estimate the time-shift distribution for this cancer and stage combination.
+        time_shift_distribution = get_time_shift_distribution(
+            cancer, uc_stage, mced_stage, dwell_time
         )
+        # Save the distribution under the same key with the same cancer, usual care stage, MCED stage. 
+        distributions[key] = time_shift_distribution 
     return distributions
 
 def adjust_stage(
