@@ -159,20 +159,26 @@ def simulate_mced(
                 # Look up the probabilities of each time shift for this cancer and pair of stages.
                 distribution = distributions[key]
 
-                
+                 # Split the cases at this target stage by how much earlier diagnosis occurs.
                 for years, time_probability in distribution.items():
+                    # Allocate this fraction of the cases to this whole-year time shift.
                     final_cases = (shifted_cases * time_probability)
                     mced_age = uc_age - years
+                    # Start with the target stage before checking the screening ages.
                     mced_stage = target_stage
-                    # Before the beginning of screening
+                    
+                    # If the calculated age is before screening begins, shorten the shift
                     if mced_age < start_age:
                         mced_age = start_age
                         actual_shift = uc_age - start_age
                         mced_stage = adjust_stage(cancer, uc_stage, target_stage, actual_shift,dwell_time)
-                    # After the end of screening
+                    
+                    # If the calculated age is after screening ends, keep usual care.
                     elif mced_age > mced_end_age:
                         mced_age = uc_age
                         mced_stage = uc_stage
+                    
+                    # Save the original and modeled outcomes for this share of cases.
                     results.append({
                         "cancer": cancer,
                         "uc_age": uc_age,
@@ -189,14 +195,20 @@ def summarize_mced_diagnoses(results: list[dict]) -> dict:
     """
     Summarize MCED diagnoses by final cancer stage.
     """
+
+    # Start with zero expected diagnoses at each stage.
     stage_totals = {
         1: 0.0,
         2: 0.0,
         3: 0.0,
         4: 0.0
     }
+
+    # Go through the diagnosis outcomes in the supplied results.
     for row in results:
+        # Read the final diagnosis stage in the scenario with MCED.
         stage = row["mced_stage"]
+        # Add the expected case count to the total for that stage.
         stage_totals[stage] += row["cases"]
     return stage_totals
 
@@ -205,10 +217,15 @@ def count_stage_shifted_cases(results: list[dict]) -> float:
     """
     Count cases diagnosed at an earlier cancer stage.
     """
+    # Start the total at zero.
     total = 0.0
+    # Check each diagnosis outcome. 
     for row in results:
+        # Keep cases diagnosed at a lower stage when MCED is added.
         if row["mced_stage"] < row["uc_stage"]:
+            # Add the expected number of cases with this stage change.
             total += row["cases"]
+    # Return the total; earlier diagnosis at the same stage does not count here.
     return total
 
 
@@ -220,19 +237,40 @@ def generate_undiagnosed_cancers(
     Generate undiagnosed cancer cases among background deaths.
     """
     results = []
+
+    # Go through the usual-care results one age at a time.
     for row in uc_results:
+        # Read the age associated with this row.
         age = row["age"]
+        # Read the expected number of background deaths at this age.
         deaths = row["deaths"]
+        # Read the usual-care diagnosis counts by cancer type and stage.
         diagnoses = row["diagnoses"]
+
+        # Estimate how many background deaths are assumed to involve hidden cancer.
+        # Overdiagnose rate = 0.05, meaning we set a constant 5% of background death. 
         potential_cases = deaths * overdiagnosis_rate
+        
+        # Add the usual-care diagnoses across all cancer types and stages at this age.
         total_diagnoses = sum(diagnoses.values())
+
+        # Store how the potential hidden cancers are allocated across types and stages.
         undiagnosed = {}
+
+        # Skip this age if there are no diagnoses to use for calculating proportions.
         if total_diagnoses == 0:
             continue
+            
+        # Use each cancer and stage's share of diagnoses to allocate hidden cases.    
         for key, cases in diagnoses.items():
+            # Calculate the fraction of diagnoses with this cancer type and stage.
             weight = cases / total_diagnoses
+            # Assign the same fraction of the potential hidden cases to this key.
             undiagnosed[key] = potential_cases * weight
+        # Use the input format expected by simulate_mced.
         results.append({"age": age,"diagnoses": undiagnosed})
+    
+    # Return the estimated hidden cancer counts by age.   
     return results
 
 
@@ -246,7 +284,11 @@ def simulate_overdiagnosis(
     """
     Estimate cancers detected by MCED before background death.
     """
+
+    # Generate the expected hidden cancers among background deaths.
     potential_cases = generate_undiagnosed_cancers(uc_results,overdiagnosis_rate)
+
+    # Apply the stage and age shifts, treating the background death age as the reference age.
     shifted_results = simulate_mced(potential_cases, stage_shift, dwell_time, distributions=distributions)
     results = []
     for row in shifted_results:
