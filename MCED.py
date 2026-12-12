@@ -290,13 +290,22 @@ def simulate_overdiagnosis(
 
     # Apply the stage and age shifts, treating the background death age as the reference age.
     shifted_results = simulate_mced(potential_cases, stage_shift, dwell_time, distributions=distributions)
+    
+    # Store only the cases the model places before background death.
     results = []
+    
+    # Check each modeled outcome for the potential hidden cancers.
     for row in shifted_results:
+        # For these cases, uc_age holds the background death age
         death_age = row["uc_age"]
+        # Read the modeled age at which MCED could detect the hidden cancer.
         diagnosis_age = row["mced_age"]
-        # Cancer must be detected before death
+
+        # Count the case only if the cancer is detected before death. 
         if diagnosis_age < death_age:
+            # Mark the case as an overdiagnosis in the model.
             row["overdiagnosed"] = True
+            # Keep the original death age so the population tracker can use it.
             row["death_age"] = death_age
             results.append(row)
     return results
@@ -309,23 +318,47 @@ def track_mced_population(
     """
     Track the undiagnosed cohort using the original UC exit events.
     """
+    # Count diagnoses by age for cases that would eventually be diagnosed under usual care.
     normal = Counter()
+
+    # Count overdiagnosed cases by their modeled detection age.
     overdiagnosed = Counter()
+    
+    # Count overdiagnosed cases by their original background death age.
     removed_deaths = Counter()
+
+    # Add each expected case count at its final diagnosis age in the MCED scenario.
     for row in mced_results:
         normal[row["mced_age"]] += row["cases"]
+        
+    # Record both the earlier detection age and the original death age.
     for row in overdiagnosed_results:
+        # These cases leave the undiagnosed population at detection.
         overdiagnosed[row["mced_age"]] += row["cases"]
+        # Keep track of their later deaths so they aren't removed a second time.
         removed_deaths[row["death_age"]] += row["cases"]
 
+    # Take the starting population from the first usual-care row.
     population = uc_results[0]["population"]
+
+    # Store the population counts at each age.
     results = []
+
+    # Process ages in the order they appear in uc_results.
     for row in uc_results:
+        # Record the current age. 
         age = row["age"]
+        # Exclude deaths of people who already left the undiagnosed group at detection.
         deaths = row["deaths"] - removed_deaths[age]
+        
+        # Subtract all diagnoses and adjusted deaths from the current population.
         remaining = population - normal[age] - overdiagnosed[age] - deaths
+        
+        # Allow tiny rounding errors, but reject meaningfully negative counts.
         if remaining < -1e-8 or deaths < -1e-8:
             raise ValueError(f"Invalid population balance at age {age}")
+        
+        # Record how the population changed at this age.
         results.append({
             "age": age,
             "population": population,
@@ -347,10 +380,12 @@ def estimate_true_positives(
 ) -> dict:
     """Estimate MCED true positives by age and cancer type."""
 
+    # Store the expected number of true positives for each age and cancer type.
     true_positives = {}
-
+    
+    # Go through cases that would eventually be diagnosed under usual care.
     for row in mced_results:
-
+        # Read the cancer type, diagnose age and stage and expected number of cases. 
         cancer = row["cancer"]
         age = row["mced_age"]
         stage = row["mced_stage"]
