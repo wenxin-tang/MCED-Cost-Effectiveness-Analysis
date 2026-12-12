@@ -391,43 +391,53 @@ def estimate_true_positives(
         stage = row["mced_stage"]
         cases = row["cases"]
 
-        if not start_age <= age <= end_age:
+        # Skip diagnoses outside the screening age range.
+        if age < start_age or age > end_age:
             continue
 
-        # Identifiable MCED detections
+        # If diagnosis occurs at a lower stage or a younger age than under usual care
         if (
             stage < row["uc_stage"]
             or age < row["uc_age"]
         ):
+            # Count all cases in this outcome as MCED true positives.
             detected = cases
 
-        # Estimate MCED detections without a shift
+        # If both stage and age are unchanged, estimate the share detected by MCED.
         else:
             probability = same_stage_probabilities[
                 (cancer, stage)
             ]
 
+            # Look up the probability of MCED detection for this cancer and stage.
             detected = cases * probability
 
+        # Group the detections by age and cancer type.
         key = (age, cancer)
 
+        # Add these detections to the running total, starting at zero for a new key.
         true_positives[key] = (
             true_positives.get(key, 0.0) + detected
         )
 
-    # Overdiagnosed cancers are also true positives
+    # Overdiagnosed cases also count as true positives because cancer is present.
     for row in overdiagnosed_results:
-
+        
+        # Read the modeled age at detection.
         age = row["mced_age"]
 
-        if not start_age <= age <= end_age:
+        # Skip detections outside the screening age range.
+        if age < start_age or age > end_age:
             continue
-
+            
+        # Use the same (age, cancer type) key as for other detections.
         key = (age, row["cancer"])
 
+        # Add all overdiagnosed cases for this outcome to the true-positive total.
         true_positives[key] = (
             true_positives.get(key, 0.0)
             + row["cases"]
         )
 
+    # Return the expected true-positive counts by age and cancer type.
     return true_positives
