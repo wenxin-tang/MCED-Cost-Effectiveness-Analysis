@@ -1,3 +1,6 @@
+# Author: Diana Wang
+# AI assistance: Code organization and output formatting.
+
 import random
 from collections import Counter
 
@@ -99,8 +102,11 @@ def adjust_stage(
 
     # Keep track of how much time can the diagnosis be moved earlier. 
     remaining_time = actual_shift
-    
+
+    # Work backward one stage at a time, stopping at the intended MCED stage.
     while stage > mced_stage:
+        # Look up the mean time spent in the previous stage.
+        # For example, moving from stage IV back to stage III uses stage III's mean.
         mean = dwell_time[(cancer, stage - 1)]
         if remaining_time < mean:
             break
