@@ -1,3 +1,6 @@
+# Author: Diana Wang
+# AI assistance: Code organization and output formatting, and revise comments for clarity and grammar
+
 import math
 
 def calculate_slip_rate(dwell: float, screening_interval: float = 1.0) -> float:
@@ -114,13 +117,10 @@ def build_same_stage_probabilities(
 
             # Add the probabilities of MCED detecting the cancer before
             # the stage at which usual care would diagnose it
-            
-            earlier_stage = sum(
-                probability
-                for stage, probability in detected.items()
-                if stage < clinical_stage
-                
-            )
+            earlier_stage = 0.0
+            for stage, probability in detected.items():
+                if stage < clinial_stage:
+                    earlier_stage += probability 
 
             # Get the probability of MCED detecting the cancer at the same
             # stage at which usual care would diagnose it.
@@ -129,12 +129,14 @@ def build_same_stage_probabilities(
             # Remove the fraction shifted to an earlier stage after accounting
             # for adherence. The remainder includes both detection methods.
             unchanged = 1 - adherence * earlier_stage
+            
+            key = (cancer, clinical_stage)
 
-            # Among the cases with no stage change, calculate the share
-            # detected by MCED. Use zero if there are no unchanged cases.
-            probabilities[(cancer, clinical_stage)] = (
-                adherence * same_stage / unchanged
-                if unchanged > 0 else 0.0
-            )
-
+            if unchanged > 0:
+                # Among cases diagnosed at the same stage, estimate the fraction detected by MCED.
+                probabilities[key] = (adherence * same_stage) / unchanged
+            else:
+                # If there are no unchanged cases, store 0.0 and avoid dividing by zero.
+                probabilities[key] = 0.0
+                
     return probabilities
