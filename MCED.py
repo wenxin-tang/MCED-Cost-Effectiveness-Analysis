@@ -1,5 +1,5 @@
 # Author: Diana Wang
-# AI assistance: Code organization and output formatting.
+# AI assistance: Code organization and output formatting, and revise comments for clarity and grammar
 
 import random
 from collections import Counter
