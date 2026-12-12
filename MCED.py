@@ -66,16 +66,21 @@ def build_time_shift_distributions(stage_shift: dict,dwell_time: dict) -> dict:
     """
     distributions = {}
 
-    # Read the cancer, usual care stage and MCED stage and their corresponding probabilities. 
+    # Read the cancer, usual care stage and MCED stage combination and its probability. 
     for key, probability in stage_shift.items():
-        # If a cancer detected at a certain stage by either method has zero probability, skip it
+        # If a cancer and its detected stage has zero probability, skip it
         if probability == 0:
             continue
-        # Estimate the time-shift distribution for this cancer and stage combination.
+            
+        # Unpack the key
+        cancer, uc_stage, mced_stage = key
+        
+        # Estimate the distribution of how much earlier diagnosis could occur for the cancer and stage combination.
         time_shift_distribution = get_time_shift_distribution(
             cancer, uc_stage, mced_stage, dwell_time
         )
-        # Save the distribution under the same key with the same cancer, usual care stage, MCED stage. 
+        
+        # Save the distribution under the original key. 
         distributions[key] = time_shift_distribution 
     return distributions
 
@@ -89,8 +94,12 @@ def adjust_stage(
     """
     Adjust cancer stage when the time shift is truncated.
     """
+    # Start at the stage at which usual care would diagnose the cancer.
     stage = uc_stage
+
+    # Keep track of how much time can the diagnosis be moved earlier. 
     remaining_time = actual_shift
+    
     while stage > mced_stage:
         mean = dwell_time[(cancer, stage - 1)]
         if remaining_time < mean:
