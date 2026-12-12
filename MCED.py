@@ -108,12 +108,18 @@ def adjust_stage(
         # Look up the mean time spent in the previous stage.
         # For example, moving from stage IV back to stage III uses stage III's mean.
         mean = dwell_time[(cancer, stage - 1)]
+        
+        # Stop if there is not enough time to move back one more stage.
         if remaining_time < mean:
             break
+            
+        # Otherwise subtract the time used to move back one stage.
         remaining_time -= mean
+        # Move back one stage 
         stage -= 1
-    return stage
 
+    # Return the earliest stage reached with the available time.
+    return stage
 
 def simulate_mced(
     uc_results: list[dict],
@@ -126,19 +132,34 @@ def simulate_mced(
     """
     Redistribute usual care diagnoses by stage and time.
     """
+
+    # Store the expected case counts for each resulting age and stage.
     results = []
+    # Calculate the time-shift distributions if none were provided.
     if distributions is None:
         distributions = build_time_shift_distributions(stage_shift, dwell_time)
+    
+    # Go through the usual-care results one age at a time. 
     for row in uc_results:
+        # Read the age at which usual care would diagnose these cases.
         uc_age = row["age"]
+        # Read each cancer type, its usual-care diagnosis stage, and its case count.
         for (cancer, uc_stage), cases in row["diagnoses"].items():
+            # Consider every outcome from stage 1 through the usual-care stage.
             for target_stage in range(1, uc_stage + 1):
+                # Identify this cancer type and pair of diagnosis stages.
                 key = (cancer, uc_stage, target_stage)
+                # Get the probability of this stage outcome when MCED is added.
                 probability = stage_shift[key]
+                # Skip if the combination has zero probability 
                 if probability == 0:
                     continue
+                # Calculate how many cases are expected to be diagnosed at this target stage when MCED is added.
                 shifted_cases = cases * probability
+                # Look up the probabilities of each time shift for this cancer and pair of stages.
                 distribution = distributions[key]
+
+                
                 for years, time_probability in distribution.items():
                     final_cases = (shifted_cases * time_probability)
                     mced_age = uc_age - years
